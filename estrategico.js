@@ -206,10 +206,12 @@
             { v: 'programada', n: 'Manutenção programada' }, { v: 'corretiva', n: 'Manutenção corretiva' },
             { v: 'faltaGrao', n: 'Falta de grão' }, { v: 'troca', n: 'Troca de cultura' }, { v: 'eletrica', n: 'Falha elétrica' },
         ]) },
+        // zonas físicas do secador (os mesmos pontos P1–P5 da tela tática de
+        // pressão); o tipo de ar que passa em cada uma não é zona
         zona: { rotulo: 'Zona', semTodos: true, padrao: 'secagem', valores: lista([
-            { v: 'quente', n: 'Quente', min: 2, max: 6 }, { v: 'secagem', n: 'Secagem', min: 18, max: 23 },
-            { v: 'saturado', n: 'Saturado', min: 20, max: 25 }, { v: 'recirculacao', n: 'Recirculação', min: 0, max: 10 },
-            { v: 'ambiente', n: 'Ambiente', min: 36, max: 43 },
+            { v: 'quente', n: 'Fornalha', min: 2, max: 6 }, { v: 'secagem', n: 'Duto de ar quente', min: 18, max: 23 },
+            { v: 'saturado', n: 'Câmara de ar quente', min: 20, max: 25 }, { v: 'recirculacao', n: 'Resfriamento', min: 0, max: 10 },
+            { v: 'ambiente', n: 'Câmara de ar saturado', min: 36, max: 43 },
         ]) },
         unidadeArm: { rotulo: 'Silo / armazém', todos: 'Todos', valores: lista([
             { v: 's1', n: 'Silo 1' }, { v: 's2', n: 'Silo 2' }, { v: 's3', n: 'Silo 3' }, { v: 's4', n: 'Silo 4' },
@@ -503,7 +505,7 @@
         def('tempAr', { rotulo: 'Temperatura do ar', unidade: '°C', agreg: 'media', peso: 'secado', base: tempArB, dims: { cultura: desvios(tempArC, tempArB), secador: somas({ s1: 1.5, s2: -2 }) } });
         def('arSaida', { rotulo: 'Temperatura do ar de saída', unidade: '°C', casas: 1, agreg: 'media', peso: 'secado', melhor: 'menor', base: gerar((d) => 39 + 4 * carga[d] + (temp[d] - 21) * 0.45 + 0.8 * ruidoDia(d, 125)), dims: { secador: somas({ s1: -0.8, s2: 1.4 }) } });
         def('foraFaixa', {
-            rotulo: 'Tempo fora da faixa', unidade: '%', casas: 1, agreg: 'media', peso: 'secado', melhor: 'menor',
+            rotulo: 'Leituras fora dos limites', unidade: '%', casas: 1, agreg: 'media', peso: 'secado', melhor: 'menor',
             base: gerar((d) => Math.max(0.2, (2 + 4 * carga[d] * carga[d]) * melhora(d) * (1 + 0.25 * ruidoDia(d, 126)))),
             dims: { secador: somas({ s1: -0.4, s2: 0.7 }), cultura: somas({ milho: 0.3, sorgo: 0.6, trigo: -0.8, soja: -0.5 }) },
         });
@@ -574,8 +576,8 @@
         const depB = dep.secagem;
         const foraB = gerar((d) => ZONAS.reduce((s, z) => s + foraZ[z.v][d], 0) / ZONAS.length);
         def('pressDep', { rotulo: 'Depressão média', unidade: 'mmca', casas: 1, agreg: 'media', base: depB, dims: { zona: desvios(dep, depB), secador: somas({ s1: -0.3, s2: 0.5 }) } });
-        def('pressFora', { rotulo: 'Leituras fora da faixa', unidade: '%', casas: 1, agreg: 'media', melhor: 'menor', base: foraB, dims: { zona: desvios(foraZ, foraB), secador: somas({ s1: -0.5, s2: 0.9 }) } });
-        def('pressDias10', { rotulo: 'Dias com mais de 10% fora da faixa', unidade: 'dias', agreg: 'acima', de: 'pressFora', limiar: 10, melhor: 'menor' });
+        def('pressFora', { rotulo: 'Leituras fora dos limites', unidade: '%', casas: 1, agreg: 'media', melhor: 'menor', base: foraB, dims: { zona: desvios(foraZ, foraB), secador: somas({ s1: -0.5, s2: 0.9 }) } });
+        def('pressDias10', { rotulo: 'Dias com mais de 10% das leituras fora dos limites', unidade: 'dias', agreg: 'acima', de: 'pressFora', limiar: 10, melhor: 'menor' });
 
         // ---- expedição (sai do recebido depois de 2 a 3 meses no silo) ----
         const semExp = semanaNormalizada([0.15, 1.1, 1.12, 1.12, 1.1, 1.08, 0.6]);
@@ -643,7 +645,7 @@
         };
         const cicloExp = somaArr(Object.values(etExp));
         def('cicloExp', {
-            rotulo: 'Tempo na unidade', unidade: 'min', agreg: 'media', peso: 'expCam', melhor: 'menor', empilha: 'etapaExp', base: cicloExp,
+            rotulo: 'Ciclo médio', unidade: 'min', agreg: 'media', peso: 'expCam', melhor: 'menor', empilha: 'etapaExp', base: cicloExp,
             dims: { etapaExp: desvios(etExp, cicloExp), cultura: somas({ milho: 0, sorgo: -3, trigo: 4, soja: 2 }), turno: somas({ t1: 0, t2: 2, t3: -5 }) },
         });
         def('diasCiclo75', { rotulo: 'Dias com ciclo acima de 75 min', unidade: 'dias', agreg: 'acima', de: 'cicloExp', limiar: 75, melhor: 'menor' });
@@ -716,7 +718,11 @@
         const ocB = gerar((d) => UNI.reduce((s, u) => s + oc[u][d], 0) / UNI.length);
         const dOc = desvios(oc, ocB);
         def('ocup', { rotulo: 'Ocupação média', unidade: '%', agreg: 'media', limite: [0, 100], base: ocB, dims: { unidadeArm: dOc } });
-        def('ocupPico', { rotulo: 'Pico de ocupação', unidade: '%', agreg: 'max', limite: [0, 100], base: ocB, dims: { unidadeArm: dOc }, capacidade: UNI.length * CAP_UNI, capUnidade: CAP_UNI });
+        // o silo mais cheio de cada dia: o pico por silo (no recorte de um
+        // silo, a série dele mesmo), no lugar da média de todos
+        const ocMax = gerar((d) => Math.max(...UNI.map((u) => oc[u][d])));
+        def('ocupPicoSilo', { rotulo: 'Pico de ocupação de um silo', unidade: '%', agreg: 'max', limite: [0, 100], base: ocMax, dims: { unidadeArm: desvios(oc, ocMax) } });
+        def('ocupPico', { rotulo: 'Pico da ocupação total', unidade: '%', agreg: 'max', limite: [0, 100], base: ocB, dims: { unidadeArm: dOc }, capacidade: UNI.length * CAP_UNI, capUnidade: CAP_UNI });
         def('ocupDias90', { rotulo: 'Dias acima de 90%', unidade: 'dias', agreg: 'acima', de: 'ocup', limiar: 90, melhor: 'menor' });
         const estB = gerar((d) => ocB[d] * UNI.length * CAP_UNI / 100);
         const estU = Object.fromEntries(UNI.map((u) => [u, gerar((d) => oc[u][d] * CAP_UNI / 100)]));
@@ -737,8 +743,7 @@
         def('tempMassa', { rotulo: 'Temperatura média', unidade: '°C', casas: 1, agreg: 'media', melhor: 'menor', base: tmB, dims: { unidadeArm: desvios(tm, tmB) } });
         def('tempMax', { rotulo: 'Máxima registrada', unidade: '°C', casas: 1, agreg: 'max', melhor: 'menor', base: tmxB, dims: { unidadeArm: desvios(tmx, tmxB) } });
         def('tempMaxMed', { rotulo: 'Máxima média', unidade: '°C', casas: 1, agreg: 'media', melhor: 'menor', base: tmxB, dims: { unidadeArm: desvios(tmx, tmxB) } });
-        def('focos', { rotulo: 'Focos de aquecimento', unidade: 'focos', melhor: 'menor', base: focT, dims: { unidadeArm: partes(focU, focT) } });
-        def('aeracao', { rotulo: 'Horas de aeração', unidade: 'h', base: aerT, dims: { unidadeArm: partes(aerU, aerT) } });
+        def('focos', { rotulo: 'Focos de superaquecimento', unidade: 'focos', melhor: 'menor', base: focT, dims: { unidadeArm: partes(focU, focT) } });        def('aeracao', { rotulo: 'Horas de aeração', unidade: 'h', base: aerT, dims: { unidadeArm: partes(aerU, aerT) } });
 
         // aeração por cultura: as horas do dia repartidas pelo grão guardado
         // (o recebido dos últimos 4 meses de cada cultura) e pelo quanto cada
@@ -1173,12 +1178,13 @@
     function delta(m, atual, ref) {
         if (atual == null || ref == null || !isFinite(atual) || !isFinite(ref)) return null;
         const porcento = m.agreg === 'soma' || (m.agreg === 'razao' && m.unidade !== '%' && m.unidade !== '×');
-        if (porcento && Math.abs(ref) < 1e-9) return { txt: atual ? 'sem base' : 'estável', classe: 'is-neutro', seta: '' };
+        if (porcento && Math.abs(ref) < 1e-9) return { txt: atual ? 'sem base' : '0%', classe: 'is-neutro', seta: '' };
         const diff = porcento ? (atual - ref) / Math.abs(ref) * 100 : atual - ref;
         const casas = porcento ? 1 : m.casas;
-        if (Math.abs(diff) < 0.5 * 10 ** -casas) return { txt: 'estável', classe: 'is-neutro', seta: '=' };
         let unidade = porcento ? '%' : (m.unidade === '%' ? ' p.p.' : ' ' + unidadeDe(m, diff));
         if (!porcento && m.unidade === 'R$') unidade = '';
+        // sem variação: o número zerado, sem o rótulo "estável"
+        if (Math.abs(diff) < 0.5 * 10 ** -casas) return { txt: fmt(0, casas) + unidade, classe: 'is-neutro', seta: '=' };
         const subiu = diff > 0;
         const classe = !m.melhor ? 'is-neutro' : (subiu === (m.melhor === 'maior') ? 'is-bom' : 'is-ruim');
         return { txt: (m.unidade === 'R$' && !porcento ? 'R$ ' : '') + fmt(Math.abs(diff), casas) + unidade, classe, seta: subiu ? '▲' : '▼' };
@@ -1349,7 +1355,6 @@
                 { area: 'c', tipo: 'anos', colunas: [{ metrica: 'trigoCargas', rotulo: 'Cargas', barra: true }, { metrica: 'superiorPct', rotulo: 'Superior' }, { metrica: 'ph', rotulo: 'PH' }, { metrica: 'fn', rotulo: 'FN' }, { metrica: 'germinado', rotulo: 'Germ.' }] },
                 { area: 'd', tipo: 'composicao', metrica: 'trigoCargas', dim: 'tipoTrigo', modo: 'pct', titulo: 'Cargas por tipo em cada safra' },
             ],
-            nota: 'O trigo chega de ago a nov: cada coluna do mapa é a safra do ano.',
         },
         {
             // pré-limpeza: pesado × descontado e a diferença acima/abaixo de zero
@@ -1416,7 +1421,8 @@
 
         // ---- secagem ----
         {
-            // secado: volume no tempo e a relação ritmo × umidade (grão úmido seca devagar)
+            // secado: volume no tempo, por secador e ano a ano (a dispersão
+            // produtividade × umidade saiu: não se lia sem explicação)
             id: 'est-secagem', codigo: 'AVR-E4A', dims: ['secador', 'cultura', 'turno'],
             kpis: [{ metrica: 'secado' }, { metrica: 'ritmo' }, { metrica: 'horasSec' }, { metrica: 'secado', modo: 'pico' }],
             seletor: [
@@ -1424,13 +1430,11 @@
                 { v: 'sec', n: 'Por secador', grafico: { tipo: 'barras', metrica: 'secado', pilha: 'secador', titulo: 'Secado por secador' } },
                 { v: 'ritmo', n: 'Produtividade', grafico: { tipo: 'linha', metrica: 'ritmo', pilha: 'secador', titulo: 'Produtividade média por secador' } },
             ],
-            // a dispersão leva quase metade da coluna: com menos altura os pontos se amontoam
-            grade: { areas: ['a b', 'a c', 'd c'], cols: '1.55fr 1fr', rows: '0.8fr 0.5fr 1.2fr' },
+            grade: { areas: ['a b', 'a c'], cols: '1.55fr 1fr', rows: '0.8fr 1.2fr' },
             blocos: [
                 { area: 'a', tipo: 'tempo', seletor: true },
                 { area: 'b', tipo: 'recorte', dim: 'secador', colunas: [{ metrica: 'secado', rotulo: 'Secado', barra: true }, { metrica: 'ritmo', rotulo: 'Produtiv.' }, { metrica: 'horasSec', rotulo: 'Horas' }, { metrica: 'cavacoKgM3', rotulo: 'Cavaco/m³' }] },
                 { area: 'c', tipo: 'anos', colunas: [{ metrica: 'secado', rotulo: 'Secado', barra: true }, { metrica: 'ritmo', rotulo: 'Produtiv.' }, { metrica: 'horasSec', rotulo: 'Horas' }, { metrica: 'cavacoT', rotulo: 'Cavaco' }] },
-                { area: 'd', tipo: 'dispersao', por: 'mes', x: 'umidEnt', y: 'ritmo', minimo: { metrica: 'secado', valor: 1500 }, xLeitura: 'p.p. de umidade', yLeitura: 'a produtividade', titulo: 'Produtividade × umidade de entrada, por mês' },
             ],
         },
         {
@@ -1445,11 +1449,11 @@
                         { nome: 'Umidade do grão (%)', series: [{ metrica: 'umidEnt', nome: 'entrada', cor: 'var(--est-c2)' }, { metrica: 'umidSai', nome: 'saída', cor: 'var(--est-c1)' }] },
                         { metrica: 'tempAr', nome: 'Temperatura do ar (°C)' },
                         { metrica: 'arSaida', nome: 'Ar de saída (°C)', refs: [{ valor: 50, rotulo: 'limite 50 °C' }] },
-                        { metrica: 'foraFaixa', nome: 'Tempo fora da faixa (%)' },
+                        { metrica: 'foraFaixa', nome: 'Leituras fora dos limites (%)' },
                     ],
                 },
-                { area: 'b', tipo: 'recorte', dim: 'secador', colunas: [{ metrica: 'umidEnt', rotulo: 'Entrada' }, { metrica: 'umidSai', rotulo: 'Saída' }, { metrica: 'tempAr', rotulo: 'Ar' }, { metrica: 'arSaida', rotulo: 'Ar de saída' }, { metrica: 'foraFaixa', rotulo: 'Fora da faixa', barra: true }] },
-                { area: 'c', tipo: 'anos', colunas: [{ metrica: 'umidEnt', rotulo: 'Entrada' }, { metrica: 'umidSai', rotulo: 'Saída' }, { metrica: 'pontos', rotulo: 'Pontos' }, { metrica: 'tempAr', rotulo: 'Ar' }, { metrica: 'foraFaixa', rotulo: 'Fora da faixa', barra: true }] },
+                { area: 'b', tipo: 'recorte', dim: 'secador', colunas: [{ metrica: 'umidEnt', rotulo: 'Entrada' }, { metrica: 'umidSai', rotulo: 'Saída' }, { metrica: 'tempAr', rotulo: 'Ar' }, { metrica: 'arSaida', rotulo: 'Ar de saída' }, { metrica: 'foraFaixa', rotulo: 'Fora dos limites', barra: true }] },
+                { area: 'c', tipo: 'anos', colunas: [{ metrica: 'umidEnt', rotulo: 'Entrada' }, { metrica: 'umidSai', rotulo: 'Saída' }, { metrica: 'pontos', rotulo: 'Pontos' }, { metrica: 'tempAr', rotulo: 'Ar' }, { metrica: 'foraFaixa', rotulo: 'Fora dos limites', barra: true }] },
             ],
         },
         {
@@ -1481,48 +1485,52 @@
             ],
         },
         {
-            // pressão: cada zona tem a sua faixa, então um gráfico por zona com a faixa pintada
+            // pressão: cada zona tem os seus limites, então um gráfico por zona com os limites pintados
             id: 'est-sec-pressao', codigo: 'AVR-E4E', dims: ['zona', 'secador'],
-            kpis: [{ metrica: 'pressDep' }, { metrica: 'pressFora' }, { metrica: 'pressDias10' }, { metrica: 'pressFora', modo: 'topDim', dim: 'zona', rotulo: 'Zona com mais leituras fora' }],
+            kpis: [{ metrica: 'pressDep' }, { metrica: 'pressFora' }, { metrica: 'pressDias10', rotulo: 'Dias com mais de 10% fora dos limites' }, { metrica: 'pressFora', modo: 'topDim', dim: 'zona', rotulo: 'Zona com mais leituras fora dos limites' }],
             kpiProj: false,
             grade: { areas: ['m m', 'h c'], cols: '1.55fr 1fr', rows: '0.85fr 1.15fr' },
             blocos: [
                 { area: 'm', tipo: 'multiplos', porDim: 'zona', metrica: 'pressDep', faixaDim: true, colunas: 5, titulo: 'Depressão média por zona' },
-                { area: 'h', tipo: 'mapa', modo: 'dim', dim: 'zona', metrica: 'pressFora', titulo: 'Leituras fora da faixa por zona' },
-                { area: 'c', tipo: 'anos', colunas: [{ metrica: 'pressDep', rotulo: 'Depressão' }, { metrica: 'pressFora', rotulo: 'Fora da faixa', barra: true }, { metrica: 'pressDias10', rotulo: 'Dias > 10%' }] },
+                { area: 'h', tipo: 'mapa', modo: 'dim', dim: 'zona', metrica: 'pressFora', titulo: 'Leituras fora dos limites por zona' },
+                { area: 'c', tipo: 'anos', colunas: [{ metrica: 'pressDep', rotulo: 'Depressão' }, { metrica: 'pressFora', rotulo: 'Fora dos limites', barra: true }, { metrica: 'pressDias10', rotulo: 'Dias > 10%' }] },
             ],
-            nota: 'Faixas da Tabela 12 (SanTec), leitura a cada 15 min. A zona escolhida no filtro vale para os indicadores e o ano a ano.',
         },
 
         // ---- silos e armazém ----
         {
             // dez unidades: o mapa silo × período é a leitura principal
+            // o pico é o de um silo, com o nome e o dia (a média de todos os
+            // silos não dizia qual encheu nem quando)
             id: 'est-armazenagem', codigo: 'AVR-E5A', dims: ['unidadeArm'],
-            kpis: [{ metrica: 'ocup' }, { metrica: 'ocupPico' }, { metrica: 'ocupDias90' }, { metrica: 'giro' }],
+            kpis: [{ metrica: 'ocup' }, { metrica: 'ocup', modo: 'picoDim', dim: 'unidadeArm', rotulo: 'Pico de ocupação' }, { metrica: 'ocupDias90' }, { metrica: 'giro' }],
             seletor: [
-                { v: 'ocup', n: 'Ocupação', grafico: { tipo: 'linha', metrica: 'ocup', titulo: 'Ocupação média', escala: { min: 0, max: 100, passo: 25 }, refs: [{ valor: 90, rotulo: 'limite 90%' }] } },
+                { v: 'ocup', n: 'Ocupação', grafico: { tipo: 'linha', metrica: 'ocup', pilha: 'unidadeArm', pilhaMax: 10, titulo: 'Ocupação por silo', escala: { min: 0, max: 100, passo: 25 }, refs: [{ valor: 90, rotulo: 'limite 90%' }] } },
                 { v: 'es', n: 'Entradas × saídas', grafico: { tipo: 'linha', titulo: 'Entradas e saídas', series: [{ metrica: 'entradas', nome: 'Entradas', cor: 'var(--est-c1)' }, { metrica: 'saidas', nome: 'Saídas', cor: 'var(--est-c2)' }] } },
                 { v: 'estoque', n: 'Estoque', grafico: { tipo: 'barras', metrica: 'estoque', titulo: 'Estoque no fim do período' } },
             ],
             blocos: [
                 { area: 'a', tipo: 'mapa', modo: 'dim', dim: 'unidadeArm', metrica: 'ocup', titulo: 'Ocupação média por silo e período' },
-                { area: 'b', tipo: 'recorte', dim: 'unidadeArm', colunas: [{ metrica: 'ocup', rotulo: 'Ocupação', barra: true }, { metrica: 'ocupPico', rotulo: 'Pico' }, { metrica: 'entradas', rotulo: 'Entradas' }, { metrica: 'saidas', rotulo: 'Saídas' }, { metrica: 'giro', rotulo: 'Giro' }] },
-                { area: 'c', tipo: 'anos', colunas: [{ metrica: 'ocup', rotulo: 'Ocupação', barra: true }, { metrica: 'ocupPico', rotulo: 'Pico' }, { metrica: 'ocupDias90', rotulo: 'Dias > 90%' }, { metrica: 'giro', rotulo: 'Giro' }] },
+                { area: 'b', tipo: 'recorte', dim: 'unidadeArm', colunas: [{ metrica: 'ocup', rotulo: 'Ocupação', barra: true }, { metrica: 'ocupPicoSilo', rotulo: 'Pico' }, { metrica: 'entradas', rotulo: 'Entradas' }, { metrica: 'saidas', rotulo: 'Saídas' }, { metrica: 'giro', rotulo: 'Giro' }] },
+                { area: 'c', tipo: 'anos', colunas: [{ metrica: 'ocup', rotulo: 'Ocupação', barra: true }, { metrica: 'ocupPicoSilo', rotulo: 'Pico de um silo' }, { metrica: 'ocupDias90', rotulo: 'Dias > 90%' }, { metrica: 'giro', rotulo: 'Giro' }] },
                 { area: 'd', tipo: 'tempo', seletor: true },
             ],
         },
         {
+            // temperatura média dos grãos por silo e os focos de superaquecimento
+            // (a "máxima média" saiu: o risco aparece como foco e como a maior
+            // leitura, com o silo e o dia)
             id: 'est-arm-temperatura', codigo: 'AVR-E5B', dims: ['unidadeArm'],
-            kpis: [{ metrica: 'tempMassa' }, { metrica: 'tempMax' }, { metrica: 'focos' }, { metrica: 'aeracao' }],
+            kpis: [{ metrica: 'tempMassa' }, { metrica: 'tempMax', modo: 'picoDim', dim: 'unidadeArm', rotulo: 'Maior temperatura registrada' }, { metrica: 'focos' }, { metrica: 'aeracao' }],
             seletor: [
-                { v: 'temp', n: 'Temperatura', grafico: { tipo: 'linha', titulo: 'Temperatura da massa de grãos', series: [{ metrica: 'tempMaxMed', nome: 'Máxima média', cor: 'var(--est-c2)' }, { metrica: 'tempMassa', nome: 'Média', cor: 'var(--est-c1)' }], refs: [{ valor: 30, rotulo: 'alerta 30 °C' }] } },
+                { v: 'temp', n: 'Temperatura', grafico: { tipo: 'linha', metrica: 'tempMassa', pilha: 'unidadeArm', pilhaMax: 10, titulo: 'Temperatura média dos grãos por silo', refs: [{ valor: 30, rotulo: 'alerta 30 °C' }] } },
+                { v: 'focos', n: 'Focos de superaquecimento', grafico: { tipo: 'barras', metrica: 'focos', titulo: 'Focos de superaquecimento' } },
                 { v: 'aer', n: 'Aeração', grafico: { tipo: 'barras', metrica: 'aeracao', titulo: 'Horas de aeração' } },
-                { v: 'focos', n: 'Focos de aquecimento', grafico: { tipo: 'barras', metrica: 'focos', titulo: 'Focos de aquecimento' } },
             ],
             blocos: [
                 { area: 'a', tipo: 'mapa', modo: 'dim', dim: 'unidadeArm', metrica: 'tempMassa', titulo: 'Temperatura média por silo e período' },
                 { area: 'b', tipo: 'recorte', dim: 'unidadeArm', colunas: [{ metrica: 'tempMassa', rotulo: 'Média', barra: true }, { metrica: 'tempMax', rotulo: 'Máxima' }, { metrica: 'focos', rotulo: 'Focos' }, { metrica: 'aeracao', rotulo: 'Aeração' }] },
-                { area: 'c', tipo: 'anos', colunas: [{ metrica: 'tempMassa', rotulo: 'Média' }, { metrica: 'tempMax', rotulo: 'Máxima' }, { metrica: 'focos', rotulo: 'Focos', barra: true }, { metrica: 'aeracao', rotulo: 'Aeração' }] },
+                { area: 'c', tipo: 'anos', colunas: [{ metrica: 'tempMassa', rotulo: 'Média' }, { metrica: 'focos', rotulo: 'Focos', barra: true }, { metrica: 'aeracao', rotulo: 'Aeração' }] },
                 { area: 'd', tipo: 'tempo', seletor: true },
             ],
         },
@@ -1603,10 +1611,10 @@
                 { metrica: 'cicloExp', fix: { etapaExp: 'carreg' }, rotulo: 'Carregamento médio' }, { metrica: 'diasCiclo75', rotulo: 'Dias com ciclo > 75 min' },
             ],
             blocos: [
-                { area: 'a', tipo: 'tempo', grafico: { tipo: 'barras', metrica: 'cicloExp', pilha: 'etapaExp', titulo: 'Tempo na unidade por etapa' } },
+                { area: 'a', tipo: 'tempo', grafico: { tipo: 'barras', metrica: 'cicloExp', pilha: 'etapaExp', titulo: 'Tempo de ciclo por etapa' } },
                 { area: 'b', tipo: 'recorte', dim: 'etapaExp', colunas: [{ metrica: 'cicloExp', rotulo: 'Tempo médio', barra: true }, { share: true, rotulo: 'Part. no ciclo' }] },
                 { area: 'c', tipo: 'anos', colunas: [{ metrica: 'cicloExp', rotulo: 'Ciclo', barra: true }, { metrica: 'cicloExp', fix: { etapaExp: 'fila' }, rotulo: 'Fila' }, { metrica: 'cicloExp', fix: { etapaExp: 'carreg' }, rotulo: 'Carreg.' }, { metrica: 'diasCiclo75', rotulo: 'Dias > 75 min' }] },
-                { area: 'd', tipo: 'composicao', metrica: 'cicloExp', dim: 'etapaExp', modo: 'abs', titulo: 'Tempo anual na unidade por etapa' },
+                { area: 'd', tipo: 'composicao', metrica: 'cicloExp', dim: 'etapaExp', modo: 'abs', titulo: 'Ciclo anual por etapa' },
             ],
         },
         {
@@ -1646,7 +1654,6 @@
                 { area: 'c', tipo: 'anos', colunas: [{ metrica: 'chuva', rotulo: 'Chuva', barra: true }, { metrica: 'diasChuva', rotulo: 'Dias de chuva' }, { metrica: 'temp', rotulo: 'Temp. média' }, { metrica: 'diasParados', rotulo: 'Parada' }] },
                 { area: 'd', tipo: 'calendario', metrica: 'chuva', titulo: 'Chuva diária' },
             ],
-            nota: 'Estação da unidade (Avaré) e cooperados; a recepção parada só conta Avaré.',
         },
     ];
     const TELA = Object.fromEntries(EST_TELAS.map((t) => [t.id, t]));
@@ -1668,7 +1675,6 @@
         'est-cla-prelimpeza': 'Diferença da conciliação',
         'est-moegas': 'Por moega',
         'est-moe-pulmao': 'Diário e por pulmão',
-        'est-secagem': 'Produtividade × umidade',
         'est-sec-cavaco': 'Eficiência e estoque',
         'est-sec-paradas': 'Motivos',
         'est-armazenagem': [{ n: 'Evolução', areas: ['d', 'c'] }, { n: 'Por silo', areas: ['a', 'b'] }],
@@ -1832,6 +1838,21 @@
             return kpiCard(cod, nomeG + ' · ' + m.rotulo.toLowerCase(), melhor ? valorHtml(m, melhor.v) : '—',
                 `<span class="est-delta is-neutro"><b>${melhor ? melhor.b.rot : ''}</b> <span>no período</span></span>`);
         }
+        // o maior valor diário de um item da dimensão (o silo mais cheio, o
+        // mais quente...), com o nome do item e o dia em que aconteceu
+        if (k.modo === 'picoDim') {
+            const D = DIMS[k.dim];
+            const sel = ff[k.dim];
+            const lista = sel && sel !== '*' ? D.valores.filter((x) => x.v === sel) : D.valores;
+            const fimR = Math.min(P.fim, NH - 1);
+            let top = null;
+            lista.forEach((x) => {
+                const s = serie(m, Object.assign({}, ff, { [k.dim]: x.v }));
+                for (let d = Math.max(0, P.ini); d <= fimR; d++) if (!top || s[d] > top.v) top = { v: s[d], x, d };
+            });
+            return kpiCard(cod, rot, top ? valorHtml(m, m.limite ? clamp(top.v, m.limite[0], m.limite[1]) : top.v) : '—',
+                `<span class="est-delta is-neutro"><b>${top ? top.x.n : ''}</b> <span>${top ? 'em ' + rotDia(top.d) : ''}</span></span>`);
+        }
         // realizado no ano até hoje contra o projetado para o ano inteiro
         if (k.modo === 'realProj') {
             const ini = diaDe(ULT.ano, 0, 1);
@@ -1969,7 +1990,7 @@
     function refsDo(cfg, f) {
         if (cfg.refsZona) {
             const z = DIMS.zona.valores.find((x) => x.v === f.zona);
-            return z ? [{ valor: z.min, rotulo: 'faixa ' + z.min + '–' + z.max + ' mmca' }, { valor: z.max, rotulo: '' }] : [];
+            return z ? [{ valor: z.min, rotulo: 'limites ' + z.min + '–' + z.max + ' mmca' }, { valor: z.max, rotulo: '' }] : [];
         }
         return cfg.refs || [];
     }
@@ -2004,8 +2025,12 @@
         }
         if (S.modo === 'multi' && cfg.pilha) {
             const D = DIMS[cfg.pilha];
-            const ops = [{ v: '*', n: D.todos }].concat(D.valores);
-            const v = ops.some((o) => o.v === salvo) ? salvo : '*';
+            // por cultura, sem a opção "todas": a soma das culturas numa linha
+            // só não diz quanto entrou de cada uma. O seletor só existe com o
+            // filtro do topo em "Todas" (com uma cultura lá, o gráfico já segue ela)
+            const semTodas = cfg.pilha === 'cultura';
+            const ops = (semTodas ? [] : [{ v: '*', n: D.todos }]).concat(D.valores);
+            const v = ops.some((o) => o.v === salvo) ? salvo : ops[0].v;
             return { m: S.total.m, f: v === '*' ? S.total.f : Object.assign({}, S.total.f, { [cfg.pilha]: v }), ops, v, k, rot: D.rotulo };
         }
         const s = S.total || S.lista[0];
@@ -2052,10 +2077,34 @@
         const refs = refsDo(cfg, f);
         refs.forEach((r) => valores.push(r.valor));
         if (diverg) valores.push(0);
-        // número em cima de cada barra (cfg.rotulos): até 80 barras; com
-        // muitas, o número fica em pé. A escala ganha folga para ele caber.
-        const comRotulos = barras && !diverg && cfg.rotulos && n <= 80;
+        // número em cima de cada barra (padrão; cfg.rotulos: false desliga):
+        // até 80 barras; com muitas, o número fica em pé. A escala ganha
+        // folga para ele caber. Assim o valor se lê sem passar o mouse.
+        const comRotulos = barras && !diverg && cfg.rotulos !== false && n <= 80;
         if (comRotulos) valores.push(Math.max(0, ...valores.filter((v) => v != null)) * (n > 16 ? 1.16 : 1.08));
+        // linha simples: o número em cada ponto (até 24) ou, com mais pontos,
+        // no último real, no maior e no menor
+        const rotLinha = new Set();
+        if (!barras && S.modo === 'simples') {
+            const v0 = S.lista[0].v;
+            if (n <= 24) v0.forEach((r, i) => { if (r) rotLinha.add(i); });
+            else {
+                let iMax = -1;
+                let iMin = -1;
+                let iUlt = -1;
+                v0.forEach((r, i) => {
+                    if (!r || r.proj) return;
+                    if (iMax < 0 || r.c > v0[iMax].c) iMax = i;
+                    if (iMin < 0 || r.c < v0[iMin].c) iMin = i;
+                    iUlt = i;
+                });
+                [iMax, iMin, iUlt].forEach((i) => { if (i >= 0) rotLinha.add(i); });
+            }
+            if (rotLinha.size && !cfg.escala) {
+                const vs = valores.filter((v) => v != null && isFinite(v));
+                if (vs.length) valores.push(Math.max(...vs) + (Math.max(...vs) - Math.min(...vs)) * 0.1);
+            }
+        }
         const esc =escala(valores, barras && !diverg, cfg.escala);
         const yv = (v) => clamp((v - esc.min) / (esc.max - esc.min), 0, 1);
         const y = (v) => yv(v).toFixed(4);
@@ -2151,6 +2200,26 @@
         }
         const svgHtml = svg ? `<svg class="est-linhas" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${svg}</svg>` : '';
 
+        // várias linhas (até 6): o último valor real de cada uma, ao lado do
+        // ponto, para ler sem passar o mouse; rótulos próximos se afastam
+        let fimLinhas = '';
+        if (!barras && S.modo === 'multi' && S.lista.length <= 6) {
+            const ms = [];
+            S.lista.forEach((s) => {
+                let iu = -1;
+                s.v.forEach((r, i) => { if (r && !r.proj) iu = i; });
+                if (iu >= 0) ms.push({ x: Number(X(iu)), b: yv(s.v[iu].c) * 100, cor: s.cor, txt: fmt(s.v[iu].c, s.m.casas) });
+            });
+            ms.sort((p, q) => q.b - p.b);
+            ms.forEach((q, i) => {
+                for (let j = 0; j < i; j++) {
+                    const p = ms[j];
+                    if (Math.abs(p.x - q.x) < 8 && p.b - q.b < 8) q.b = p.b - 8;
+                }
+            });
+            fimLinhas = ms.map((r) => `<span class="est-rotulo-ano est-rotulo-fim" style="left: ${r.x}%; bottom: ${Math.max(-6, r.b).toFixed(2)}%; color: ${r.cor}">${r.txt}</span>`).join('');
+        }
+
         const cols = bs.map((b, i) => {
             const cls = ['est-col'];
             if (b.inicioAno && i > 0) cls.push('is-jan');
@@ -2182,9 +2251,10 @@
                     }
                 }
                 if (C && C[i] != null && n <= 80) marca += `<span class="est-ant" style="--h: ${y(C[i])}"></span>`;
-            } else if (S.modo === 'simples' && n <= 40) {
+            } else if (S.modo === 'simples') {
                 const r = S.lista[0].v[i];
-                if (r) marca += `<span class="est-ponto${r.proj ? ' is-proj' : ''}" style="--h: ${y(r.c)}; --c: ${S.lista[0].cor}"></span>`;
+                if (r && (n <= 40 || rotLinha.has(i))) marca += `<span class="est-ponto${r.proj ? ' is-proj' : ''}" style="--h: ${y(r.c)}; --c: ${S.lista[0].cor}"></span>`;
+                if (r && rotLinha.has(i)) marca += `<span class="est-barra-rot est-linha-rot${r.proj ? ' is-proj' : ''}" style="--h: ${y(r.c)}">${fmt(r.c, mP.casas)}</span>`;
             }
             return `<div class="${cls.join(' ')}" data-est-k="${i}">${marca}</div>`;
         }).join('');
@@ -2213,7 +2283,7 @@
             <div class="est-graf${n > 80 ? ' is-denso' : ''}" style="--n: ${n}">
                 <div class="est-eixo-y" aria-hidden="true">${eixoY}</div>
                 <div class="est-plot" role="img" aria-label="${cfg.titulo}, de ${bs[0] ? bs[0].rot : ''} a ${ariaFim}">
-                    ${grade}${refHtml}${projArea}${svgHtml}
+                    ${grade}${refHtml}${projArea}${svgHtml}${fimLinhas}
                     <div class="est-cols">${cols}</div>
                 </div>
                 <div class="est-eixo-x" aria-hidden="true">${eixoX}</div>
@@ -2816,12 +2886,12 @@
         const i0 = bs.findIndex((x) => x.proj);
         const projArea = i0 >= 0 ? `<div class="est-proj-area" style="--x0: ${(i0 / n * 100).toFixed(3)}%"></div>` : '';
         const cols = bs.map((x, i) => `<i data-tip="${tipDe([x.rot + (x.proj ? ' · projeção' : ''), ...it.series.map((s) => (s.nome ? s.nome + ': ' : '') + (s.v[i] ? fmtM(s.m, s.v[i].c) : '—'))])}"></i>`).join('');
+        // só o valor do período: a variação repetida em cada gráfico
+        // ("= estável" em quase todos) virava ruído
         const valor = agregar(s0.m, s0.f, P.ini, P.fim);
-        const ref = referencia(s0.m, s0.f, P.ini, P.fim, ESTADO.comparar === 'media' ? 'media' : 'ano');
-        const dl = delta(s0.m, valor, ref);
         const legS = it.series.length > 1
             ? `<span class="est-mini-leg">${it.series.map((s) => legItem('est-leg--linha', s.nome + ' ' + fmt(agregar(s.m, s.f, P.ini, P.fim), s.m.casas), s.cor)).join('')}</span>`
-            : `<b>${fmtM(s0.m, valor)}</b>${dl ? deltaHtml(dl, '') : ''}`;
+            : `<b>${fmtM(s0.m, valor)}</b>`;
         const attrs = it.dim ? ` data-est-recorte="${it.dim}" data-v="${it.v}" title="Filtrar a tela por ${aspas(it.nome)}"` : '';
         return `<div class="est-mini${it.apagado ? ' is-apagado' : ''}${it.sel ? ' is-sel' : ''}"${attrs}>
             <div class="est-mini-head"><span class="est-nome">${marcaNome(it.nome, it.cor)}${it.nome}</span>${legS}</div>
@@ -2868,7 +2938,7 @@
         let leg = '';
         if (P.comProj) leg += legItem('est-leg--proj', 'projeção e faixa provável', 'var(--viz-real)');
         (e.refs || []).filter((r) => r.rotulo && b.porDim).forEach((r) => { leg += legItem('est-leg--ref', r.rotulo); });
-        if (b.faixaDim) leg += legItem('est-leg--faixa', 'faixa da zona (Tabela 12)');
+        if (b.faixaDim) leg += legItem('est-leg--faixa', 'limites da zona (Tabela 12)');
         if (!b.porDim) itens.forEach((it) => it.refs.filter((r) => r.rotulo).forEach((r) => { leg += legItem('est-leg--ref', it.nome.toLowerCase() + ': ' + r.rotulo); }));
         if (b.porDim) leg += '<span>clique filtra a tela</span>';
         const minis = itens.map((it) => miniGrafico(it, bs, comum, P)).join('');
@@ -3497,7 +3567,7 @@
         { area: 'Silos pulmão', curto: 'Pulmões · acima de 90%', metrica: 'pulmaoCheio', nome: 'dias do ano com os pulmões acima de 90%', goto: 'est-moe-pulmao' },
         { area: 'Secagem', curto: 'Secadores · uso no dia de pico', metrica: 'secUsoPico', nome: 'horas ligados no dia mais cheio, das 48 h dos dois secadores', goto: 'est-secagem' },
         { area: 'Silos e armazém', curto: 'Silos · acima de 90%', metrica: 'ocupDias90', nome: 'dias do ano com a ocupação média acima de 90%', goto: 'est-armazenagem' },
-        { area: 'Silos e armazém', curto: 'Silos · pico de ocupação', metrica: 'ocupPico', nome: 'o dia mais cheio do ano', goto: 'est-armazenagem' },
+        { area: 'Silos e armazém', curto: 'Silos · pico da ocupação total', metrica: 'ocupPico', nome: 'o dia mais cheio do ano, somando todos os silos', goto: 'est-armazenagem' },
         { area: 'Expedição', curto: 'Expedição · ciclo acima de 75 min', metrica: 'diasCiclo75', nome: 'dias do ano com o ciclo médio acima de 75 min', goto: 'est-exp-ciclo' },
     ];
     const SITUACAO = { limite: ['No limite', 2], atencao: ['Atenção', 1], folga: ['Com folga', 0] };
@@ -3666,7 +3736,7 @@
                 <td class="pv-tabela-nome">${x.s.curto}<small>${x.s.nome}</small></td>
                 <td>${miniAnos(x)}</td>
                 <td class="num"><b>${fmtM(x.m, x.atual)}</b></td>
-                <td class="num">${deltaHtml(dl && dl.seta === '=' ? { txt: 'estável', classe: 'is-neutro', seta: '=' } : dl, '')}</td>
+                <td class="num">${deltaHtml(dl, '')}</td>
                 <td class="num est-cel-proj">${adiante}</td>
                 <td class="num">${sitHtml(x.sit)}</td>
             </tr>`;
