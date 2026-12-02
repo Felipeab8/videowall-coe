@@ -22403,6 +22403,11 @@ html.tv .fsel-btn {
     color: var(--muted);
 }
 
+/* número sobre o ponto da linha (o ponto tem ~0,55rem: o rótulo sobe um pouco mais) */
+.est-linha-rot {
+    bottom: calc(var(--h) * 100% + 0.5rem);
+}
+
 .est-graf.is-denso .est-barra {
     left: 6%;
     right: 6%;
